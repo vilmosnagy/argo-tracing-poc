@@ -19,13 +19,13 @@ import org.yaml.snakeyaml.Yaml;
 
 /**
  * Submits the diamond workflow through the Argo Server REST API, passing the current
- * trace context to it as {@code opentelemetry.io/<field>} annotations.
+ * trace context to it as {@code otel.workflows.argoproj.io/<field>} annotations.
  */
 @Component
 class WorkflowSubmitter {
 
     /** The annotation prefix the patched workflow-controller reads the trace context from. */
-    static final String OTEL_ANNOTATION_PREFIX = "opentelemetry.io/";
+    static final String OTEL_ANNOTATION_PREFIX = "otel.workflows.argoproj.io/";
 
     private static final Logger log = LoggerFactory.getLogger(WorkflowSubmitter.class);
 

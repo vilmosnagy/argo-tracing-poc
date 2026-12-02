@@ -8,12 +8,14 @@
 #   ARGO_REPO       git URL to clone           (default: the fork carrying the trace-context change)
 #   ARGO_REF        branch or tag to check out (default: feat/otel-trace-context-annotations)
 #   CONTAINER_TOOL  podman or docker           (default: podman if installed, else docker)
+#   TRACE_CONTEXT   link, parent or off: the controller's tracing.traceContext (default: link, like Argo)
 set -euo pipefail
 
 POC=$(cd "$(dirname "$0")" && pwd)
 ARGO_REPO=${ARGO_REPO:-https://github.com/vilmosnagy/argo.git}
 ARGO_REF=${ARGO_REF:-feat/otel-trace-context-annotations}
 CONTAINER_TOOL=${CONTAINER_TOOL:-$(command -v podman >/dev/null && echo podman || echo docker)}
+TRACE_CONTEXT=${TRACE_CONTEXT:-link}
 CLUSTER=argo-poc
 CTX=kind-$CLUSTER
 [ "$CONTAINER_TOOL" = podman ] && export KIND_EXPERIMENTAL_PROVIDER=podman
@@ -75,9 +77,12 @@ k patch deployment workflow-controller --type=json -p='[
 k patch deployment argo-server --type=json -p='[
   {"op":"replace","path":"/spec/template/spec/containers/0/args","value":["server","--auth-mode","server","--secure=false"]},
   {"op":"replace","path":"/spec/template/spec/containers/0/readinessProbe/httpGet/scheme","value":"HTTP"}]'
+# What the controller does with the caller's trace context annotations
+k patch configmap workflow-controller-configmap --type merge \
+  -p "{\"data\":{\"tracing\":\"traceContext: $TRACE_CONTEXT\\n\"}}"
 # pick up freshly loaded :dev images on re-runs
 k rollout restart deployment workflow-controller caller callee
 
 k rollout status deployment --timeout=300s
 echo
-echo "Ready. Next: ./run.sh"
+echo "Ready (tracing.traceContext: $TRACE_CONTEXT). Next: ./run.sh"

@@ -28,6 +28,8 @@ wf=$(echo "$response" | jq -r .workflow)
 k wait --for=jsonpath='{.status.phase}'=Succeeded "workflow/$wf" --timeout=300s
 sleep 6 # let the batch span exporters flush
 trace=$(k get workflow "$wf" -o jsonpath='{.metadata.annotations.workflows\.argoproj\.io/trace-id}')
+caller_trace=$(k get workflow "$wf" -o jsonpath='{.metadata.annotations.otel\.workflows\.argoproj\.io/traceparent}' | cut -d- -f2)
+mode=$(k get configmap workflow-controller-configmap -o jsonpath='{.data.tracing}' | sed -n 's/^traceContext: *//p')
 
 echo
 echo "--- workflow $wf annotations"
@@ -47,5 +49,18 @@ echo
 echo "--- callee log (steps A and B)"
 k logs deploy/callee | grep "$trace"
 echo
-echo "Trace $trace in Grafana: kubectl --context $CTX -n argo port-forward svc/grafana 3000:3000"
+echo "--- tracing.traceContext: ${mode:-link (default)}"
+echo "caller's trace:   $caller_trace"
+echo "workflow's trace: $trace"
+if [ "$trace" = "$caller_trace" ]; then
+  echo "  -> one trace: the workflow span is a child of the caller's submit-workflow span"
+else
+  echo "  -> two traces: the workflow span is a root, with a span link to the caller's submit-workflow span"
+fi
+echo
+echo "Grafana: kubectl --context $CTX -n argo port-forward svc/grafana 3000:3000"
 echo "  then http://localhost:3000/explore -> Tempo -> TraceQL: $trace"
+if [ "$trace" != "$caller_trace" ]; then
+  echo "  the caller's trace: $caller_trace"
+  echo "  workflows linked from it: { link:traceID = \"$caller_trace\" }"
+fi
